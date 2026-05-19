@@ -1,5 +1,6 @@
 module UncertaintyQuantification
 
+using AbstractGPs
 using Bootstrap
 using CovarianceEstimation
 using DataFrames
@@ -106,6 +107,7 @@ export ForwardFiniteDifferences
 export FractionalFactorial
 export FullFactorial
 export GaussianCopula
+export GaussianProcess
 export GaussQuadrature
 export GEMCS_RS_HDMR
 export HaltonSampling
@@ -176,6 +178,7 @@ export rand
 export sample
 export sobolindices
 export to_copula_space
+export with_gaussian_noise
 export to_physical_space!
 export to_standard_normal_space
 export to_standard_normal_space!
@@ -200,6 +203,10 @@ include("models/external/solver.jl")
 include("models/external/extractor.jl")
 include("models/external/externalmodel.jl")
 include("models/model.jl")
+include("models/gp/standardization.jl")
+include("models/gp/parameterization.jl")
+include("models/gp/hyperparametertuning.jl")
+include("models/gp/gaussianprocess.jl")
 include("models/imprecise/propagation.jl")
 include("models/polyharmonicspline.jl")
 include("models/responsesurface.jl")
