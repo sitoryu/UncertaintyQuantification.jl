@@ -7,12 +7,6 @@ using DataFrames
 using Plots
 import CairoMakie
 
-#=
-Generalized CABO (Collaborative and Adaptive Bayesian Optimization)
-- u: Vector of aleatory (random) variables, length `d_u`
-- θ: Vector of epistemic (design) variables, length `d_θ`
-- Total input dimension: d = d_u + d_θ
-=#
 
 struct CABOProblem
     d_u::Int                          # Number of aleatory variables
@@ -44,11 +38,8 @@ mutable struct CABOState
 end
 
 function CABOState(prob::CABOProblem)
-    # Build tensor product kernel: one kernel per dimension
-    # First d_u kernels for aleatory, then d_θ kernels for epistemic
     d = prob.d_u + prob.d_θ
     
-    # Use ARD (Automatic Relevance Determination) kernel for flexibility
     kernels = [SqExponentialKernel() for _ in 1:d]
     k = reduce(⊗, kernels)
     
@@ -112,12 +103,6 @@ function joint_posterior(state::CABOState, prob::CABOProblem)
 
     return gp_model
 end
-
-# function simple_joint_posterior(state::CABOState, prob::CABOProblem)
-#     X = build_input_matrix(state.U, state.Θ)
-#     fx = state.gp_prior(X, prob.noise_var)
-#     return posterior(fx, state.Y)
-# end
 
 # Nu: number of aleatory samples for marginalization not sure what to choose here
 
@@ -267,6 +252,17 @@ function run_cabo!(state::CABOState, prob::CABOProblem;
     return state
 end
 
+
+############ Implementation of cancel criteria is not included in this demo, since it never really converged   #############
+
+
+
+
+
+
+
+
+
 # ============== Example: G-Function from Paper ==============
 
 # G-function parameters
@@ -332,50 +328,12 @@ println("\nCase 1 Final Results:")
 println("Estimated bounds: [mL, mU] = [$mL, $mU]")
 println("Total samples: ", length(state_case1_min.Y) + length(state_case1_max.Y))
 
-# # ============== Case 2: Imprecise Means and STDs ==============
-# # x1 ~ N(θ1, θ3²), x2 ~ N(θ2, θ4²)
-# # θ1, θ2 ∈ [-1.5, 1.5], θ3, θ4 ∈ [0.05, 0.2]
-
-# function case2_model(u::Vector{Float64}, θ::Vector{Float64})
-#     # u = [u1, u2] are standard normal samples
-#     # θ = [θ1, θ2, θ3, θ4] where θ1,θ2 are means, θ3,θ4 are STDs
-#     x1 = θ[1] + θ[3] * u[1]  # x1 ~ N(θ1, θ3²)
-#     x2 = θ[2] + θ[4] * u[2]  # x2 ~ N(θ2, θ4²)
-#     return g_function(x1, x2)
-# end
-
-# println("\n" * "="^50)
-# println("Case 2: Imprecise Means and STDs")
-# println("x1 ~ N(θ1, θ3²), x2 ~ N(θ2, θ4²)")
-# println("θ1, θ2 ∈ [-1.5, 1.5], θ3, θ4 ∈ [0.05, 0.2]")
-# println("="^50)
-
-# prob_case2 = CABOProblem(
-#     d_u = 2,
-#     d_θ = 4,
-#     u_dist = MvNormal(zeros(2), I),  # Standard normal for u
-#     θ_bounds = [(-1.5, 1.5), (-1.5, 1.5), (0.05, 0.2), (0.05, 0.2)],
-#     model = case2_model,
-#     noise_var = 1e-6
-# )
-
-# state_case2 = CABOState(prob_case2)
-# run_cabo!(state_case2, prob_case2; n_init=20, n_iter=80, n_θ_candidates=5, n_u_candidates=10)
-
-# println("\nCase 2 Results:")
-# println("Number of samples: ", length(state_case2.Y))
-# println("Estimated mL (min): ", minimum(state_case2.Y))
-# println("Estimated mU (max): ", maximum(state_case2.Y))
-
 # ============== Visualization ==============
 
 # Plot the G-function surface
 x_range = range(-2, 2; length=100)
 z_surface = [g_function(x1, x2) for x2 in x_range, x1 in x_range]
 
-# Plot Case 1 samples in θ-space: combined view for MIN and MAX runs (CairoMakie)
-
-# Prepare overlay data (from Plots.jl section)
 θ1_min_samples = [θ[1] for θ in state_case1_min.Θ]
 θ2_min_samples = [θ[2] for θ in state_case1_min.Θ]
 y_min_samples  = state_case1_min.Y
@@ -386,7 +344,6 @@ isinit_min     = state_case1_min.is_initial
 y_max_samples  = state_case1_max.Y
 isinit_max     = state_case1_max.is_initial
 
-# start CairoMakie figure
 fig_g = CairoMakie.Figure(resolution=(900,700))
 axg = CairoMakie.Axis(fig_g[1,1]; xlabel="x₁", ylabel="x₂", title="G-function Surface")
 
@@ -440,133 +397,11 @@ CairoMakie.scatter!(axg, [θ1_max_samples[idx_max]], [θ2_max_samples[idx_max]];
 
 display(fig_g)
 
-# function visualize_gpr_case1()
-#     println("\n" * "="^50)
-#     println("GPR Visualization with 50 Training Points")
-#     println("="^50)
-    
-#     # Create problem
-#     prob = CABOProblem(
-#         d_u = 2,
-#         d_θ = 2,
-#         u_dist = MvNormal(zeros(2), I),
-#         θ_bounds = [(-1.5, 1.5), (-1.5, 1.5)],
-#         model = case1_model,
-#         noise_var = 1e-6
-#     )
-    
-#     # Generate 50 random training points
-#     state = CABOState(prob)
-#     for _ in 1:500
-#         u = rand(prob.u_dist)
-#         θ = [rand() * 3.0 - 1.5, rand() * 3.0 - 1.5]  # Random θ ∈ [-1.5, 1.5]²
-#         add_sample!(state, prob, u, θ)
-#     end
-    
-#     println("Generated 50 training points")
-#     println("Y range: [$(minimum(state.Y)), $(maximum(state.Y))]")
-    
-#     # Train GPR
-#     p_gp = joint_posterior(state, prob)
-    
-#     # Create grid for prediction in θ-space
-#     θ1_range = range(-1.5, 1.5; length=30)
-#     θ2_range = range(-1.5, 1.5; length=30)
-    
-#     # Compute marginal mean and std for each θ
-#     μ_grid = zeros(length(θ2_range), length(θ1_range))
-#     σ_grid = zeros(length(θ2_range), length(θ1_range))
-    
-#     println("Computing marginal statistics on grid...")
-#     for (i, θ2) in enumerate(θ2_range)
-#         for (j, θ1) in enumerate(θ1_range)
-#             θ = [θ1, θ2]
-#             μ, σ = marginal_stats(p_gp, prob, θ; Nu=200)
-#             μ_grid[i, j] = μ
-#             σ_grid[i, j] = σ
-#         end
-#     end
-    
-#     # Compute true marginal mean (analytical via Monte Carlo)
-#     println("Computing true marginal mean via Monte Carlo...")
-#     μ_true_grid = zeros(length(θ2_range), length(θ1_range))
-#     for (i, θ2) in enumerate(θ2_range)
-#         for (j, θ1) in enumerate(θ1_range)
-#             θ = [θ1, θ2]
-#             # Monte Carlo estimate of E[g(θ + 0.1*u)]
-#             samples = [case1_model(rand(prob.u_dist), θ) for _ in 1:1000]
-#             μ_true_grid[i, j] = mean(samples)
-#         end
-#     end
-    
-#     # Plot 1: GPR mean prediction
-#     p1 = heatmap(θ1_range, θ2_range, μ_grid,
-#         xlabel="θ₁", ylabel="θ₂", 
-#         title="GPR Mean μₘ(θ)",
-#         color=:viridis, clim=(-2, 2))
-    
-#     # Overlay training points
-#     θ1_train = [θ[1] for θ in state.Θ]
-#     θ2_train = [θ[2] for θ in state.Θ]
-#     scatter!(p1, θ1_train, θ2_train, 
-#         color=:white, markersize=2, markerstrokewidth=0.5,
-#         markerstrokecolor=:black, label="Training points")
-    
-#     # Plot 2: GPR uncertainty
-#     p2 = heatmap(θ1_range, θ2_range, σ_grid,
-#         xlabel="θ₁", ylabel="θ₂", 
-#         title="GPR Std σₘ(θ)",
-#         color=:plasma)
-#     scatter!(p2, θ1_train, θ2_train, 
-#         color=:white, markersize=2, markerstrokewidth=0.5,
-#         markerstrokecolor=:black, label="Training points")
-    
-#     # Plot 3: True marginal mean
-#     p3 = heatmap(θ1_range, θ2_range, μ_true_grid,
-#         xlabel="θ₁", ylabel="θ₂", 
-#         title="True E[g(θ)] (MC)",
-#         color=:viridis, clim=(-2, 2))
-    
-#     # Plot 4: Absolute error
-#     error_grid = abs.(μ_grid .- μ_true_grid)
-#     p4 = heatmap(θ1_range, θ2_range, error_grid,
-#         xlabel="θ₁", ylabel="θ₂", 
-#         title="Absolute Error |μₘ - True|",
-#         color=:reds)
-#     scatter!(p4, θ1_train, θ2_train, 
-#         color=:white, markersize=2, markerstrokewidth=0.5,
-#         markerstrokecolor=:black, label="Training points")
-    
-#     # Combined plot
-#     plot(p1, p2, p3, p4, layout=(2,2), size=(1000, 900))
-    
-#     # Print statistics
-#     println("\nGPR Statistics:")
-#     println("  Mean prediction range: [$(minimum(μ_grid)), $(maximum(μ_grid))]")
-#     println("  Uncertainty range: [$(minimum(σ_grid)), $(maximum(σ_grid))]")
-#     println("  True mean range: [$(minimum(μ_true_grid)), $(maximum(μ_true_grid))]")
-#     println("  Max absolute error: $(maximum(error_grid))")
-#     println("  Mean absolute error: $(mean(error_grid))")
-    
-#     return plot(p1, p2, p3, p4, layout=(2,2), size=(1000, 900))
-# end
-
-# Run the visualization
-# visualize_gpr_case1()
 
 
-"""
-    plot_init_gp_and_aei(prob::CABOProblem; n_init=15, Nu=300, grid_n=50, minimize=true)
 
-Quick helper that
- - generates `n_init` initial samples for `prob`,
- - fits the repository `GaussianProcess` on those samples,
- - computes the marginal predictive mean μ_m(θ) and std σ_m(θ) over `Nu` aleatory draws on a 2D θ-grid,
- - computes the AEI surface over the same grid (anchored at the best initial incumbent),
- - and returns a 1x3 plot: [μ_m heatmap + init points, σ_m heatmap, AEI heatmap].
+# This part is just to visualize the AEI surface and how it changes after adding the first new sample 
 
-This helper currently only supports d_θ == 2 (visual grid). Use small `grid_n` for speed.
-"""
 function plot_init_gp_and_aei(prob::CABOProblem; n_init::Int=35, Nu::Int=300, grid_n::Int=50, minimize::Bool=true)
     if prob.d_θ != 2
         error("plot_init_gp_and_aei currently supports only d_θ == 2")
@@ -592,11 +427,9 @@ function plot_init_gp_and_aei(prob::CABOProblem; n_init::Int=35, Nu::Int=300, gr
     σ_grid = zeros(grid_n, grid_n)
     aei_grid = zeros(grid_n, grid_n)
 
-    # keep copies of the initial sample locations/values so we can plot before/after
     θ_init_list = deepcopy(state.Θ)
     y_init_list = deepcopy(state.Y)
 
-    # incumbent value from initial samples (marginalized)
     μ_inits = Float64[]
     for θ0 in state.Θ
         μ0, _ = marginal_stats(p_gp, prob, θ0; Nu=Nu)
@@ -630,15 +463,13 @@ function plot_init_gp_and_aei(prob::CABOProblem; n_init::Int=35, Nu::Int=300, gr
     θ_new = select_theta(p_gp, prob, state; minimize=minimize)
     u_new = select_u(p_gp, prob, θ_new)
     add_sample!(state, prob, u_new, θ_new; initial=false)
-    # retrain GP on augmented data
+
     p_gp2 = joint_posterior(state, prob)
 
-    # prepare grids for after-first-sample
     μ_grid2 = zeros(grid_n, grid_n)
     σ_grid2 = zeros(grid_n, grid_n)
     aei_grid2 = zeros(grid_n, grid_n)
 
-    # recompute incumbent for AEI anchoring after adding the new sample
     μ_inits2 = Float64[]
     for θ0 in state.Θ
         μ0, _ = marginal_stats(p_gp2, prob, θ0; Nu=Nu)
@@ -668,12 +499,10 @@ function plot_init_gp_and_aei(prob::CABOProblem; n_init::Int=35, Nu::Int=300, gr
         end
     end
 
-    # Prepare initial sample scatter overlays (from the state prior to adding the new sample)
     θ1_init = [θ[1] for θ in θ_init_list]
     θ2_init = [θ[2] for θ in θ_init_list]
     y_init = y_init_list
 
-    # Ensure consistent color scales between the first and second rows
     μmin = min(minimum(μ_grid), minimum(μ_grid2))
     μmax = max(maximum(μ_grid), maximum(μ_grid2))
     σmin = min(minimum(σ_grid), minimum(σ_grid2))
@@ -681,11 +510,9 @@ function plot_init_gp_and_aei(prob::CABOProblem; n_init::Int=35, Nu::Int=300, gr
     aeimin = min(minimum(aei_grid), minimum(aei_grid2))
     aeimax = max(maximum(aei_grid), maximum(aei_grid2))
 
-    # Use CairoMakie for prettier, high-quality heatmaps and overlays
     θ1_vals = collect(θ1_range)
     θ2_vals = collect(θ2_range)
 
-    # new sample is the last element in state.Θ / state.Y
     θ_new_coords = state.Θ[end]
     y_new = state.Y[end]
 
